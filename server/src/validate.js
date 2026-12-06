@@ -1,9 +1,9 @@
-const PLANS = new Set(['start', 'business', 'pro']);
+const PLANS = new Set(['start', 'studio', 'partner']);
 
 const MESSAGES = {
   name: 'Имя должно содержать от 2 до 80 символов',
   contact: 'Укажите корректный email или номер телефона',
-  plan: 'Укажите тариф: start, business или pro',
+  plan: 'Выберите тариф из списка',
   message: 'Сообщение должно быть строкой не длиннее 2000 символов',
   consent: 'Необходимо согласие на обработку персональных данных',
   body: 'Ожидается JSON-объект',
@@ -23,18 +23,15 @@ function isEmail(value) {
 }
 
 /**
- * Телефон: российский (8XXXXXXXXXX, 7XXXXXXXXXX, +7XXXXXXXXXX, с пробелами,
- * скобками и дефисами) или международный в виде + и 8–15 цифр.
+ * Телефон: убрать пробелы, скобки и дефисы. Дальше номер верен, если это
+ * ровно 10 цифр с 9, ровно 11 цифр с 7 или 8, либо «+» и 8–15 цифр.
  */
 function isPhone(value) {
-  if (charLength(value) < 8 || charLength(value) > 40) return false;
-  if (!/^\+?[0-9\s().-]+$/.test(value)) return false;
-  const digits = value.replace(/\D/g, '');
-  if (digits.length < 8 || digits.length > 15) return false;
-  if (!value.startsWith('+')) {
-    return digits.length === 11 && (digits[0] === '7' || digits[0] === '8');
-  }
-  return digits[0] !== '0';
+  const normalized = value.replace(/[ ()-]/g, '');
+  if (/^\+\d{8,15}$/.test(normalized)) return true;
+  if (/^9\d{9}$/.test(normalized)) return true;
+  if (/^[78]\d{10}$/.test(normalized)) return true;
+  return false;
 }
 
 function isEmailOrPhone(value) {

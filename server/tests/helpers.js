@@ -20,7 +20,7 @@ function validBody(overrides = {}) {
   return {
     name: 'Анна Иванова',
     contact: 'anna@nordstudio.test',
-    plan: 'business',
+    plan: 'studio',
     message: 'Нужен сайт',
     consent: true,
     ...overrides,

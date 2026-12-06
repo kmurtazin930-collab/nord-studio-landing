@@ -5,7 +5,7 @@ const { testConfig, validBody, readSubmissions } = require('./helpers');
 
 const NAME = 'Имя должно содержать от 2 до 80 символов';
 const CONTACT = 'Укажите корректный email или номер телефона';
-const PLAN = 'Укажите тариф: start, business или pro';
+const PLAN = 'Выберите тариф из списка';
 const MESSAGE = 'Сообщение должно быть строкой не длиннее 2000 символов';
 const CONSENT = 'Необходимо согласие на обработку персональных данных';
 
@@ -27,7 +27,7 @@ describe('POST /api/contact', () => {
     expect(saved).toMatchObject({
       name: 'Анна Иванова',
       contact: 'anna@nordstudio.test',
-      plan: 'business',
+      plan: 'studio',
       message: 'Нужен сайт',
       consent: true,
     });
@@ -73,21 +73,20 @@ describe('POST /api/contact', () => {
   });
 
   test.each([
+    '9991234567',
+    '8 (999) 123-45-67',
+    '+7 999 123-45-67',
+    '+12345678',
     '+79991234567',
-    '+7 999 123 45 67',
     '+7 (999) 123-45-67',
     '+7-999-123-45-67',
-    '8 (999) 123-45-67',
     '89991234567',
     '8-999-123-45-67',
     '79991234567',
     '+1 202 555 0147',
     '+12025550147',
     '+44 20 7946 0958',
-    '+442079460958',
-    '+49 30 123456',
-    '+33 1 23 45 67 89',
-    '+12345678',
+    '+0123456789',
   ])('accepts phone %s', async (contact) => {
     const { app } = appWith();
     const res = await request(app).post('/api/contact').send(validBody({ contact }));
@@ -108,14 +107,17 @@ describe('POST /api/contact', () => {
     'user..name@example.com',
     '12345',
     '123456789',
-    '9991234567',
+    '1234567890',
+    '999123456',
     '+123',
-    '+0123456789',
+    '+1234567',
+    '+1234567890123456',
     'abcdefghij',
     '++79991234567',
     '+7 999',
     '8 999',
     '+7 (999) 123-45-67a',
+    '+1.202.555.0147',
     '899912345678',
     '   ',
     '',
@@ -180,7 +182,7 @@ describe('POST /api/contact', () => {
     expect(res.body.errors.name).toBe(NAME);
   });
 
-  test.each(['start', 'business', 'pro'])('accepts plan %s', async (plan) => {
+  test.each(['start', 'studio', 'partner'])('accepts plan %s', async (plan) => {
     const { app, config } = appWith();
     const res = await request(app).post('/api/contact').send(validBody({ plan }));
     expect(res.status).toBe(200);
@@ -210,7 +212,7 @@ describe('POST /api/contact', () => {
     expect(readSubmissions(config.submissionsPath)[0].plan).toBe('start');
   });
 
-  test.each(['enterprise', 'START', 'pro extra', 1, ['start'], true])(
+  test.each(['business', 'pro', 'enterprise', 'START', 'pro extra', 1, ['start'], true])(
     'rejects plan %j',
     async (plan) => {
       const { app } = appWith();
@@ -405,13 +407,13 @@ describe('POST /api/contact', () => {
     const second = await request(app).post('/api/contact').send(validBody({
       name: 'Борис',
       contact: '+79991234567',
-      plan: 'pro',
+      plan: 'partner',
     }));
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     const rows = readSubmissions(config.submissionsPath);
     expect(rows.map((row) => row.name)).toEqual(['Анна', 'Борис']);
     expect(rows[1].contact).toBe('+79991234567');
-    expect(rows[1].plan).toBe('pro');
+    expect(rows[1].plan).toBe('partner');
   });
 });
