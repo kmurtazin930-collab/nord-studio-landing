@@ -1,0 +1,126 @@
+# Публикует статику лендинга в ветку gh-pages (бесплатный GitHub Pages).
+# main → корень сайта, feat/landing → /preview/.
+# server/, .github/ и служебные файлы не публикуются.
+name: Pages preview
+
+on:
+  push:
+    branches:
+      - main
+      - feat/landing
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Ветка или SHA для публикации (например feat/landing). Пусто — автовыбор."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy static site to gh-pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve source ref and destination
+        id: refs
+        env:
+          SOURCE_REF_INPUT: ${{ inputs.source_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          is_safe_ref() {
+            printf '%s' "$1" | grep -Eq '^[A-Za-z0-9._/-]+$'
+          }
+
+          SOURCE_REF="${SOURCE_REF_INPUT:-}"
+          if [ -z "$SOURCE_REF" ]; then
+            if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF_NAME" != "main" ] && [ "$REF_NAME" != "feat/landing" ]; then
+              SOURCE_REF="feat/landing"
+            else
+              SOURCE_REF="$REF_NAME"
+            fi
+          fi
+
+          if ! is_safe_ref "$SOURCE_REF"; then
+            echo "Некорректный source_ref: отказано"
+            exit 1
+          fi
+
+          case "$SOURCE_REF" in
+            main|refs/heads/main)
+              DEST="root"
+              ;;
+            feat/landing|refs/heads/feat/landing)
+              DEST="preview"
+              ;;
+            *)
+              echo "Публикуем только main (корень) или feat/landing (/preview/). Получен: $SOURCE_REF"
+              exit 1
+              ;;
+          esac
+
+          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
+          echo "dest=$DEST" >> "$GITHUB_OUTPUT"
+          echo "Публикуем '$SOURCE_REF' → $DEST"
+
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.refs.outputs.source_ref }}
+
+      - name: Prepare static site
+        env:
+          DEST: ${{ steps.refs.outputs.dest }}
+        run: |
+          set -euo pipefail
+          mkdir -p _publish
+          touch _publish/.nojekyll
+
+          TARGET="_publish"
+          if [ "$DEST" = "preview" ]; then
+            mkdir -p _publish/preview
+            TARGET="_publish/preview"
+            touch "$TARGET/.nojekyll"
+          fi
+
+          # Копируем статику, исключая API и служебные каталоги
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='server/' \
+            --exclude='_publish/' \
+            --exclude='node_modules/' \
+            --exclude='.gitignore' \
+            --exclude='.gitattributes' \
+            --exclude='.editorconfig' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='pnpm-lock.yaml' \
+            --exclude='yarn.lock' \
+            --exclude='composer.json' \
+            --exclude='*.md' \
+            --exclude='LICENSE' \
+            --exclude='LICENSE.*' \
+            ./ "$TARGET/"
+
+          echo "Содержимое публикации:"
+          find _publish -print | sort
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_publish
+          keep_files: true
+          force_orphan: false
+          user_name: github-actions[bot]
+          user_email: github-actions[bot]@users.noreply.github.com
