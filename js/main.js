@@ -1,6 +1,7 @@
 import { API_URL } from "./config.js";
 
 const FIELD_NAMES = ["name", "contact", "plan", "message", "consent"];
+const PLAN_SLUGS = ["start", "studio", "partner"];
 const PLAN_LABELS = {
   start: "Старт",
   studio: "Студия",
@@ -263,7 +264,7 @@ function initForm() {
       errors.contact = "Укажите email или телефон.";
     }
 
-    if (!Object.prototype.hasOwnProperty.call(PLAN_LABELS, payload.plan)) {
+    if (!PLAN_SLUGS.includes(payload.plan)) {
       errors.plan = "Выберите тариф.";
     }
 
@@ -331,7 +332,7 @@ function initForm() {
   document.querySelectorAll(".plan-pick").forEach((button) => {
     button.addEventListener("click", () => {
       const plan = button.getAttribute("data-plan") || "";
-      if (!planSelect || !PLAN_LABELS[plan]) return;
+      if (!planSelect || !PLAN_SLUGS.includes(plan)) return;
       planSelect.value = plan;
       planSelect.dispatchEvent(new Event("change", { bubbles: true }));
       clearFieldError("plan");
@@ -341,32 +342,76 @@ function initForm() {
     });
   });
 
+  let successLock = false;
+  let accepting = false;
+
+  function releaseSubmitButton() {
+    if (!submitBtn) return;
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Отправить заявку";
+    submitBtn.removeAttribute("aria-busy");
+  }
+
+  function unlockAfterSuccess() {
+    if (accepting || !successLock) return;
+    successLock = false;
+    if (status?.classList.contains("form-status--ok")) {
+      status.textContent = "";
+      status.className = "form-status";
+    }
+    releaseSubmitButton();
+  }
+
+  form.addEventListener("input", unlockAfterSuccess);
+  form.addEventListener("change", unlockAfterSuccess);
+
+  function showAccepted(text) {
+    accepting = true;
+    showStatus(text, "ok");
+    form.reset();
+    markPlan("");
+    if (planNote) planNote.textContent = "";
+    successLock = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Отправить заявку";
+      submitBtn.removeAttribute("aria-busy");
+    }
+    status?.focus();
+    accepting = false;
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!submitBtn || submitBtn.disabled) return;
+    if (!submitBtn || submitBtn.disabled || successLock) return;
+
+    submitBtn.disabled = true;
 
     clearErrors();
     const payload = readPayload();
     const errors = validate(payload);
     if (Object.keys(errors).length) {
       applyErrors(errors);
+      releaseSubmitButton();
       return;
     }
+
+    const plan = PLAN_SLUGS.includes(payload.plan) ? payload.plan : "";
+    if (!plan) {
+      setFieldError("plan", "Выберите тариф.");
+      showStatus("Проверьте поля: в форме есть ошибки.", "err");
+      releaseSubmitButton();
+      return;
+    }
+
+    submitBtn.textContent = "Отправляем…";
+    submitBtn.setAttribute("aria-busy", "true");
 
     const base = String(API_URL ?? "").trim().replace(/\/+$/, "");
     if (!base) {
-      showStatus("Заявка принята (демо-режим превью)", "ok");
-      form.reset();
-      markPlan("");
-      if (planNote) planNote.textContent = "";
-      status?.focus();
+      showAccepted("Заявка принята (демо-режим превью)");
       return;
     }
-
-    const previousLabel = submitBtn.textContent;
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Отправляем…";
-    submitBtn.setAttribute("aria-busy", "true");
 
     try {
       const response = await fetch(`${base}/api/contact`, {
@@ -378,7 +423,7 @@ function initForm() {
         body: JSON.stringify({
           name: payload.name,
           contact: payload.contact,
-          plan: payload.plan,
+          plan,
           message: payload.message,
           consent: true,
         }),
@@ -392,11 +437,7 @@ function initForm() {
 
       const data = parsed.data;
       if (response.ok && data && data.ok === true) {
-        showStatus("Заявка отправлена. Мы ответим в рабочий день.", "ok");
-        form.reset();
-        markPlan("");
-        if (planNote) planNote.textContent = "";
-        status?.focus();
+        showAccepted("Заявка отправлена. Мы ответим в рабочий день.");
         return;
       }
 
@@ -409,9 +450,7 @@ function initForm() {
     } catch {
       showStatus("Не удалось отправить заявку. Проверьте соединение и попробуйте ещё раз.", "err");
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = previousLabel;
-      submitBtn.removeAttribute("aria-busy");
+      if (!successLock) releaseSubmitButton();
     }
   });
 }
@@ -421,9 +460,10 @@ function isEmail(value) {
 }
 
 function isPhone(value) {
-  if (!/^[+()\d\s.-]+$/.test(value)) return false;
-  const digits = value.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
+  const compact = String(value).replace(/[\s()-]/g, "");
+  if (/^9\d{9}$/.test(compact)) return true;
+  if (/^[78]\d{10}$/.test(compact)) return true;
+  return /^\+\d{8,15}$/.test(compact);
 }
 
 async function readJson(response) {
