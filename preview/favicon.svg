@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="8" fill="#0c1218"/>
+  <path fill="url(#n)" d="M8 24V8h3.1l9.8 12.4V8H24v16h-3.1L11.1 11.6V24H8z"/>
+  <defs>
+    <linearGradient id="n" x1="8" y1="8" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8ef0d4"/>
+      <stop offset="1" stop-color="#67b7ff"/>
+    </linearGradient>
+  </defs>
+</svg>
