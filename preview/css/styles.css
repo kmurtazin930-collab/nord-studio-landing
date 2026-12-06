@@ -106,6 +106,7 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   color: var(--text);
   text-decoration: none;
   font-weight: 700;
@@ -718,6 +719,9 @@ textarea::placeholder {
 .prose a,
 .privacy a,
 .case-detail a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--accent-2);
   text-decoration: underline;
   text-underline-offset: 0.2em;
